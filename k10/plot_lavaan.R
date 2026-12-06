@@ -146,7 +146,7 @@ p <- semPaths(
   edge.label.cex = 1.0, edge.color = "black", edge.width = 1.2,
   asize = 3, curvePivot = FALSE,
   # fixedStyle = 1,   # uncomment to draw the loadings fixed to 1 solid instead of dashed
-  mar = c(1, 1, 1, 1),
+  mar = c(1, 2, 3, 1),
   DoNotPlot = TRUE
 )
 
@@ -189,3 +189,4 @@ dev.off()
 png("k10/sem_sempaths_legal.png", width = 3300, height = 2400, res = 300, type = "cairo")
 plot(p)
 dev.off()
+
