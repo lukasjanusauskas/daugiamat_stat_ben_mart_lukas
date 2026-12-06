@@ -1,8 +1,6 @@
 library(lavaan)
 library(car)
-library(lavaanPlot)
-library(DiagrammeRsvg)
-library(rsvg)
+library(semPlot)
 
 ess <- read.csv("k6/Duomenys/ESS10.csv", stringsAsFactors = FALSE)
 v <- c("ppltrst", "pplfair", "pplhlp", "trstlgl", "trstplc", "stfdem")
@@ -16,15 +14,23 @@ bl <- as.numeric(powerTransform(sv ~ 1, family = "bcPower")$lambda)
 lt$trstplc_boxcox <- NA_real_
 lt$trstplc_boxcox[idx] <- bcPower(sv, lambda = bl)
 
-model <- "
-  social =~ ppltrst + pplfair + pplhlp
-  legal  =~ trstlgl + trstplc_boxcox
-  stfdem ~ social + legal
+model <- '
+  # matavimo dalis
+  social =~ ppltrst + pplfair + pplhlp     # socialinis pasitikėjimas
+  legal  =~ trstlgl + trstplc_boxcox       # pasitikėjimas teisine sistema (teismai, policija)
+
+  # indikatorių likutinių paklaidų kovariacija
+  trstplc_boxcox ~~ trstlgl
+
+  # struktūrinė dalis
+  stfdem ~ a*legal
   social ~~ legal
-"
+'
 fit <- sem(model, data = lt, estimator = "MLR", missing = "fiml")
 
-labels <- list(
+# ---- Plot settings ----------------------------------------------------------
+
+labels <- c(
   social         = "Socialinis\npasitikėjimas",
   legal          = "Pasitikėjimas\nteisine sistema",
   ppltrst        = "Pasitikėjimas\nžmonėmis",
@@ -35,23 +41,72 @@ labels <- list(
   stfdem         = "Pasitenkinimas\ndemokratija"
 )
 
-p <- lavaanPlot(
-  model = fit,
-  labels = labels,
-  node_options = list(shape = "box", fontname = "Helvetica", fontsize = 16, penwidth = 1.5),
-  edge_options = list(color = "black", fontname = "Helvetica", fontsize = 15, penwidth = 1.5),
-  graph_options = list(rankdir = "TB", nodesep = "0.5", ranksep = "1.0"),
-  coefs = TRUE,
-  stand = TRUE,
-  covs = TRUE
+# Node positions (x, y): indicators on top, latent variables in the middle,
+# outcome at the bottom, under the factor that predicts it
+pos <- rbind(
+  ppltrst        = c(-4.0,  1),
+  pplfair        = c(-2.5,  1),
+  pplhlp         = c(-1.0,  1),
+  trstlgl        = c( 1.0,  1),
+  trstplc_boxcox = c( 3.0,  1),
+  social         = c(-2.5,  0),
+  legal          = c( 2.0,  0),
+  stfdem         = c( 2.0, -1)
 )
 
-dot <- p$x$diagram
-dot <- gsub("social->(ppltrst|pplfair|pplhlp) \\[", "\\1->social [dir = back, ", dot)
-dot <- gsub("legal->(trstlgl|trstplc_boxcox) \\[", "\\1->legal [dir = back, ", dot)
-dot <- sub("\\}$", "  { rank=same; ppltrst; pplfair; pplhlp; trstlgl; trstplc_boxcox }\n  { rank=same; social; legal }\n}", dot)
-p$x$diagram <- dot
+# Bend of the covariance arcs: 0 = straight, larger = stronger bend.
+# Positive = arc bulges upward. If an arc bends to the wrong side, flip the sign.
+bend_indicators <-  2.5   # trstlgl <-> trstplc_boxcox (above the boxes)
+bend_latents    <- -1.5   # social  <-> legal          (below the ellipses)
 
-svg_txt <- export_svg(p)
-rsvg_pdf(charToRaw(svg_txt), file = "k10/sem_lavaanplot.pdf")
-rsvg_png(charToRaw(svg_txt), file = "k10/sem_lavaanplot.png", width = 2400)
+# ---- Build the plot ---------------------------------------------------------
+
+# Node order used internally by semPaths
+node_names <- semPaths(fit, nCharNodes = 0, residuals = FALSE,
+                       intercepts = FALSE, DoNotPlot = TRUE)$graphAttributes$Nodes$labels
+
+p <- semPaths(
+  fit,
+  what = "paths", whatLabels = "std",
+  layout = pos[node_names, ],
+  nodeLabels = unname(labels[node_names]),
+  nCharNodes = 0,
+  residuals = FALSE, intercepts = FALSE,
+  shapeMan = "rectangle", shapeLat = "ellipse",
+  sizeMan = 13, sizeMan2 = 6,
+  sizeLat = 14, sizeLat2 = 7,
+  label.cex = 1.1, label.scale = FALSE,
+  edge.label.cex = 1.0, edge.color = "black", edge.width = 1.2,
+  asize = 3, curvePivot = FALSE,
+  # fixedStyle = 1,   # uncomment to draw the loadings fixed to 1 solid instead of dashed
+  mar = c(6, 6, 6, 6),
+  DoNotPlot = TRUE
+)
+
+# Set the bend of each covariance edge, regardless of edge direction
+set_bend <- function(p, a, b, bend) {
+  el  <- p$Edgelist
+  ia  <- match(a, node_names)
+  ib  <- match(b, node_names)
+  hit <- which((el$from == ia & el$to == ib) | (el$from == ib & el$to == ia))
+  for (h in hit) {
+    left_to_right <- pos[node_names[el$from[h]], 1] < pos[node_names[el$to[h]], 1]
+    p$graphAttributes$Edges$curve[h] <- if (left_to_right) bend else -bend
+  }
+  p
+}
+p <- set_bend(p, "trstlgl", "trstplc_boxcox", bend_indicators)
+p <- set_bend(p, "social",  "legal",          bend_latents)
+
+# Check: should print two non-zero values (one per covariance arc)
+print(p$graphAttributes$Edges$curve[p$Edgelist$bidirectional & p$Edgelist$from != p$Edgelist$to])
+
+# ---- Save -------------------------------------------------------------------
+
+cairo_pdf("k10/sem_sempaths_legal.pdf", width = 11, height = 7)
+plot(p)
+dev.off()
+
+png("k10/sem_sempaths_legal.png", width = 3300, height = 2100, res = 300, type = "cairo")
+plot(p)
+dev.off()

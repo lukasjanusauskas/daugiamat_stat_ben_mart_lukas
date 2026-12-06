@@ -236,7 +236,7 @@ model <- '
   trstplc_boxcox ~~ trstlgl
 
   # struktūrinė dalis
-  stfdem ~ b*social + c*legal
+  stfdem ~ a*legal
   social ~~ legal
 '
 
