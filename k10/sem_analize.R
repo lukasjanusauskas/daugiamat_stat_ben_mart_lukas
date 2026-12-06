@@ -232,10 +232,14 @@ model <- '
   social =~ ppltrst + pplfair + pplhlp     # socialinis pasitikėjimas
   legal  =~ trstlgl + trstplc_boxcox              # pasitikėjimas teisine sistema (teismai, policija)
 
+  # indikatorių likutinių paklaidų kovariacija
+  trstplc_boxcox ~~ trstlgl
+
   # struktūrinė dalis
   stfdem ~ b*social + c*legal
   social ~~ legal
 '
+
 
 
 
