@@ -232,15 +232,10 @@ model <- '
   social =~ ppltrst + pplfair + pplhlp     # socialinis pasitikėjimas
   legal  =~ trstlgl + trstplc_boxcox              # pasitikėjimas teisine sistema (teismai, policija)
 
-  # indikatorių likutinių paklaidų kovariacija
-  trstplc_boxcox ~~ trstlgl
-
   # struktūrinė dalis
-  stfdem ~ a*legal + b*social
+  stfdem ~ a*legal + social
   social ~~ legal
 '
-
-
 
 
 fit <- sem(model, data = lt, estimator = "MLR", missing = "fiml")
@@ -257,8 +252,8 @@ fm <- fitMeasures(
     "rmsea.ci.lower",
     "rmsea.ci.upper",
     "rmsea.robust",
-    "rmsea.robust.ci.lower",
-    "rmsea.robust.ci.upper",
+#    "rmsea.robust.ci.lower",
+#    "rmsea.robust.ci.upper",
     "cfi.robust",
     "srmr"
   )

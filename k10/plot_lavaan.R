@@ -22,9 +22,6 @@ plot_model <- '
   social =~ ppltrst + pplfair + pplhlp     # socialinis pasitikėjimas
   legal  =~ trstlgl + trstplc_boxcox       # pasitikėjimas teisine sistema (teismai, policija)
 
-  # indikatorių likutinių paklaidų kovariacija
-  trstplc_boxcox ~~ trstlgl
-
   # struktūrinė dalis
   stfdem ~ a*legal + b*social
   social ~~ legal
@@ -180,7 +177,6 @@ p$graphAttributes$Edges$labels[err_edges] <- ""
 # Arrow numbers: standardized estimates (Std.all) from fit_plot
 std_value <- function(from, to, bidir) {
   if (bidir) {
-    if (all(c(from, to) %in% c("e4", "e5"))) { from <- "trstlgl"; to <- "trstplc_boxcox" }
     r <- ss[ss$op == "~~" & ((ss$lhs == from & ss$rhs == to) | (ss$lhs == to & ss$rhs == from)), ]
   } else if (to == "stfdem") {
     r <- ss[ss$op == "~"  & ss$lhs == to & ss$rhs == from, ]
@@ -213,7 +209,6 @@ set_bend <- function(p, a, b, bend) {
   }
   p
 }
-p <- set_bend(p, "e4",     "e5",    bend_errors)
 p <- set_bend(p, "social", "legal", bend_latents)
 
 # ---- Save -------------------------------------------------------------------
