@@ -223,6 +223,25 @@ for (i in seq_along(v)) {
 print(vif_table, digits = 3)
 
 
+## Tiesiškumo patikra (CFA faktorių įverčiai) #############
+
+cfa_lin_model <- '
+  social =~ ppltrst + pplfair + pplhlp
+  legal  =~ trstlgl + trstplc_boxcox
+'
+cfa_lin_fit <- cfa(cfa_lin_model, data = lt, estimator = "MLR", missing = "fiml")
+fs_lin <- as.data.frame(lavPredict(cfa_lin_fit, method = "Bartlett"))
+fs_lin$stfdem <- lt$stfdem
+
+cat("\n--- Tiesiškumo patikra (kvadratinio nario p-reikšmės) ---\n")
+cat(sprintf("legal ~ social + social^2:  p = %.3f\n",
+            summary(lm(legal ~ social + I(social^2), data = fs_lin))$coefficients[3, 4]))
+cat(sprintf("stfdem ~ social + social^2: p = %.3f\n",
+            summary(lm(stfdem ~ social + I(social^2), data = fs_lin))$coefficients[3, 4]))
+cat(sprintf("stfdem ~ legal + legal^2:   p = %.3f\n",
+            summary(lm(stfdem ~ legal + I(legal^2), data = fs_lin))$coefficients[3, 4]))
+
+
 #########
 
 cat("n =", nrow(lt), "\n\n")
