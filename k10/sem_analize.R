@@ -227,7 +227,20 @@ print(vif_table, digits = 3)
 
 cat("n =", nrow(lt), "\n\n")
 
-model <- '
+model_m0 <- '
+  # matavimo dalis
+  social =~ ppltrst + pplfair + pplhlp     # socialinis pasitikėjimas
+  legal  =~ trstlgl + trstplc_boxcox              # pasitikėjimas teisine sistema (teismai, policija)
+
+  # indikatorių likutinių paklaidų kovariacija
+  ppltrst ~~ pplfair
+
+  # struktūrinė dalis
+  stfdem ~ a*legal + b*social
+  social ~~ legal
+'
+
+model_m1 <- '
   # matavimo dalis
   social =~ ppltrst + pplfair + pplhlp     # socialinis pasitikėjimas
   legal  =~ trstlgl + trstplc_boxcox              # pasitikėjimas teisine sistema (teismai, policija)
@@ -237,45 +250,57 @@ model <- '
   social ~~ legal
 '
 
+fit_m0 <- sem(model_m0, data = lt, estimator = "MLR", missing = "fiml")
+fit_m1 <- sem(model_m1, data = lt, estimator = "MLR", missing = "fiml")
 
-fit <- sem(model, data = lt, estimator = "MLR", missing = "fiml")
-summary(fit, standardized = TRUE, fit.measures = TRUE, rsquare = TRUE)
+# Galutinis modelis grafikui
+fit <- fit_m1
 
-# RMSEA robust, nes neturim normalumo
-fm <- fitMeasures(
-  fit,
-  c(
-    "chisq.scaled",
-    "df",
-    "pvalue.scaled",
-    "rmsea",
-    "rmsea.ci.lower",
-    "rmsea.ci.upper",
-    "rmsea.robust",
-#    "rmsea.robust.ci.lower",
-#    "rmsea.robust.ci.upper",
-    "cfi.robust",
-    "srmr"
-  )
+fit_measure_names <- c(
+  "npar",
+  "chisq.scaled",
+  "df",
+  "pvalue.scaled",
+  "rmsea",
+  "rmsea.ci.lower",
+  "rmsea.ci.upper",
+  "rmsea.robust",
+  "cfi.robust",
+  "srmr",
+  "aic",
+  "bic"
 )
 
-fm
+print_model_report <- function(model_fit, label) {
+  cat(sprintf("\n================ %s ================\n", label))
+  print(summary(model_fit, standardized = TRUE, fit.measures = TRUE, rsquare = TRUE))
 
+  # RMSEA robust, nes neturim normalumo
+  fm <- fitMeasures(model_fit, fit_measure_names)
+  print(fm)
 
-cat("\n--- Kriterijai ---\n")
-cat(sprintf("Chi^2 = %.2f, df = %d, p = %.3f  (reikia p >= 0.01, geriau >= 0.05)\n", fm[1], fm[2], fm[3]))
-cat(sprintf("Chi^2/df = %.2f  (reikia < 3, jei p < 0.01)\n", fm[1] / fm[2]))
-cat(sprintf("RMSEA = %.3f  (reikia < 0.10)\n", fm[4]))
-cat(sprintf("RMSEA PI = [%.3f, %.3f]  (reikia < 0.10)\n", fm[5], fm[6]))
+  cat(sprintf("\n--- %s kriterijai ---\n", label))
+  cat(sprintf("Chi^2 = %.2f, df = %d, p = %.3f  (reikia p >= 0.01, geriau >= 0.05)\n",
+              fm["chisq.scaled"], as.integer(fm["df"]), fm["pvalue.scaled"]))
+  cat(sprintf("Chi^2/df = %.2f  (reikia < 3, jei p < 0.01)\n",
+              fm["chisq.scaled"] / fm["df"]))
+  cat(sprintf("RMSEA = %.3f, RMSEA (robust) = %.3f  (reikia < 0.10)\n",
+              fm["rmsea"], fm["rmsea.robust"]))
+  cat(sprintf("RMSEA PI = [%.3f, %.3f]  (reikia < 0.10)\n",
+              fm["rmsea.ci.lower"], fm["rmsea.ci.upper"]))
 
+  cat(sprintf("\n--- %s standartizuoti parametrai ---\n", label))
+  ss <- standardizedSolution(model_fit)
+  print(ss[ss$op %in% c("=~", "~", "~~") & ss$lhs != ss$rhs |
+             ss$op == "~~" & ss$lhs == ss$rhs,
+           c("lhs", "op", "rhs", "est.std", "se", "pvalue")], digits = 3)
+}
 
+print_model_report(fit_m0, "M0")
+print_model_report(fit_m1, "M1")
 
-
-cat("\n--- Standartizuoti parametrai ---\n")
-ss <- standardizedSolution(fit)
-print(ss[ss$op %in% c("=~", "~", "~~") & ss$lhs != ss$rhs |
-           ss$op == "~~" & ss$lhs == ss$rhs,
-         c("lhs", "op", "rhs", "est.std", "se", "pvalue")], digits = 3)
+cat("\n================ M0 vs M1 (LRT) ================\n")
+print(lavTestLRT(fit_m0, fit_m1))
 
 
 library(semPlot)
